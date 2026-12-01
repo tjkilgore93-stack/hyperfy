@@ -99,3 +99,31 @@ The current upstream `package.json` does **not** declare an `npm test` script. D
 - [ ] Confirm no credentials or production secrets are stored in profiles, settings, or shell history.
 
 This guide documents the proposed workstation integration. Installation and runtime verification must be completed on the actual Windows host.
+
+
+## Repeatable workstation audit loop
+
+The repository includes `scripts/windows/Invoke-HyperfyEnvironmentLoop.ps1`. It performs a read-only workstation audit, checks Windows Terminal and WSL availability, checks the WSL Node.js/npm versions against the repository baseline, and writes a timestamped JSON status report under `%LOCALAPPDATA%\Hyperfya`.
+
+Run a single audit from PowerShell:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\scripts\windows\Invoke-HyperfyEnvironmentLoop.ps1
+```
+
+Run the recurring five-minute audit loop:
+
+```powershell
+.\scripts\windows\Invoke-HyperfyEnvironmentLoop.ps1 -Watch
+```
+
+Choose a different interval (minimum 15 seconds):
+
+```powershell
+.\scripts\windows\Invoke-HyperfyEnvironmentLoop.ps1 -Watch -IntervalSeconds 900
+```
+
+The audit is intentionally non-destructive: it does not install software, change WSL distributions, modify terminal profiles, touch credentials, or deploy anything. A failed check produces an action-needed result in the console and JSON report. Provisioning/remediation should be a separate explicitly approved step after the audit identifies the host architecture and missing prerequisite.
+
+This is a local workstation loop, not a GitHub Actions job: hosted CI cannot inspect or repair a developer's personal Windows machine. CI remains responsible for repeatable repository tests/builds.
