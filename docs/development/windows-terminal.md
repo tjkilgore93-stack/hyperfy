@@ -16,7 +16,7 @@ Get-CimInstance Win32_Processor |
   Select-Object -First 1 Name, Architecture
 ```
 
-Use the ARM64 ZIP only on Windows on ARM. Windows Terminal requires Windows 10 version 2004 (build 19041) or later. The installer script checks the OS architecture and minimum build before downloading.
+Use the ARM64 ZIP only on Windows on ARM. Windows Terminal requires Windows 10 version 2004 (build 19041) or later. The installer script checks the Windows process architecture (`Arm64`) and minimum build before downloading.
 
 Official release: https://github.com/microsoft/terminal/releases/tag/v1.25.3131.0
 
