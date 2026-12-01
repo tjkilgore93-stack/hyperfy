@@ -4,7 +4,7 @@ This guide defines an optional Windows workstation interface for Hyperfy develop
 
 ## Platform and architecture gate
 
-The linked `Microsoft.WindowsTerminal_1.25.3131.0_arm64.zip` is an **ARM64 Windows** build. Do not use it on x64 Intel/AMD Windows, Linux, or the current iSH/Alpine i686 environment.
+The pinned package `Microsoft.WindowsTerminal_1.25.3131.0_arm64.zip` is an **ARM64 Windows** build. Do not use it on x64 Intel/AMD Windows, Linux, or the current iSH/Alpine i686 environment.
 
 Check the Windows host before downloading:
 
@@ -16,19 +16,27 @@ Get-CimInstance Win32_Processor |
   Select-Object -First 1 Name, Architecture
 ```
 
-Use the ARM64 ZIP only on Windows on ARM. For x64 Windows, obtain the x64 asset from the same official release. Windows Terminal requires Windows 10 version 2004 (build 19041) or later.
+Use the ARM64 ZIP only on Windows on ARM. Windows Terminal requires Windows 10 version 2004 (build 19041) or later. The installer script checks the OS architecture and minimum build before downloading.
 
 Official release: https://github.com/microsoft/terminal/releases/tag/v1.25.3131.0
 
 ## Portable installation (ARM64 ZIP)
 
-1. Download the ARM64 ZIP from the official release page.
-2. Extract it to a user-writable tools directory, for example `$env:LOCALAPPDATA\Programs\WindowsTerminal-1.25.3131.0-arm64`.
-3. Create an empty `.portable` file beside `WindowsTerminal.exe`.
-4. Launch `WindowsTerminal.exe` and confirm that a `settings` directory appears beside it.
-5. Keep the extracted version and its settings together when moving or upgrading the portable installation.
+From the repository root, run the user-local installer in PowerShell:
 
-Portable ZIP distributions do not automatically update. Review and install future stable releases deliberately. Do not overwrite a working installation until the replacement has been tested.
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\scripts\windows\install-terminal-portable.ps1
+```
+
+The script:
+- Downloads the pinned ARM64 ZIP from the official Microsoft Terminal GitHub release.
+- Checks that Windows reports an ARM architecture and build 19041 or later.
+- Extracts to `%LOCALAPPDATA%\Hyperfya\Tools\WindowsTerminal\1.25.3131.0-arm64`.
+- Places the `.portable` marker beside `WindowsTerminal.exe`.
+- Refuses to overwrite an existing destination and removes a partial extraction if installation fails.
+
+Launch the reported `WindowsTerminal.exe` path. Confirm that a `settings` directory appears beside the executable. Portable ZIP distributions do not automatically update. Review and install future stable releases deliberately; do not overwrite a working installation until the replacement has been tested.
 
 ## Hyperfy development profile
 
@@ -40,21 +48,49 @@ Recommended baseline for this repository:
 - npm: `10.0.0` or newer
 - Git and Linux native build prerequisites required by project dependencies
 
-From a WSL Ubuntu shell:
+Check whether WSL and the expected Ubuntu distribution are already installed before attempting setup:
 
-```bash
-cd ~/projects
-git clone https://github.com/hyperfy-xyz/hyperfy.git
-cd hyperfy
-node --version
-npm --version
-npm install
+```powershell
+wsl.exe --status
+wsl.exe --list --verbose
 ```
 
-Use the repository's own `package.json` scripts; do not invent alternate build commands:
+If the distribution is not named `Ubuntu`, replace the name in the profile below with the exact name returned by `wsl.exe --list --verbose`. Do not install or modify WSL distributions as part of the Terminal installation step.
+
+Add this profile object to the existing `profiles.list` array in Windows Terminal Settings. Preserve the existing settings and profiles; do not replace the whole settings file:
+
+```json
+{
+  "name": "Hyperfy — Ubuntu",
+  "commandline": "wsl.exe -d Ubuntu"
+}
+```
+
+From a WSL Ubuntu shell, inspect the target directory before cloning so an existing project is never overwritten:
 
 ```bash
+mkdir -p ~/projects
+cd ~/projects
+if [ -e hyperfy ]; then
+  printf '%s\\n' 'A ~/projects/hyperfy directory already exists; inspect it before proceeding.'
+else
+  git clone https://github.com/hyperfy-xyz/hyperfy.git
+fi
+cd ~/projects/hyperfy
+node --version
+npm --version
+```
+
+Install and use the repository's pinned toolchain. The `.nvmrc` specifies Node.js `22.11.0`; use a Node version manager inside WSL if Node is not already at that version. npm must satisfy the repository's `package.json` engine requirement.
+
+```bash
+npm install
 npm run dev
+```
+
+Use the repository's actual scripts for validation:
+
+```bash
 npm run build
 npm test
 npm run lint
@@ -64,9 +100,7 @@ The normal Hyperfy project workspace remains `~/projects/hyperfy-world-lab` when
 
 ## Suggested Windows Terminal tabs
 
-Create profiles through Settings rather than replacing the entire settings file:
-
-- **Hyperfy — Ubuntu**: command line `wsl.exe -d Ubuntu` (adjust the distribution name to the installed WSL distribution).
+- **Hyperfy — Ubuntu**: the WSL profile above.
 - **PowerShell — Host**: Windows PowerShell or PowerShell 7 for Windows-native diagnostics and archive management.
 - **SSH — Infrastructure**: use the approved SSH/SSM workflow for remote administration; do not put private keys, bearer tokens, passwords, or production secrets in profile arguments or checked-in settings.
 
@@ -84,12 +118,12 @@ A useful starting layout is one Ubuntu tab for the dev server, one Ubuntu tab fo
 
 ## Verification checklist
 
-- [ ] Confirm the Windows host is ARM64 before using the ARM64 ZIP.
-- [ ] Confirm Windows build is 19041 or later.
+- [ ] Confirm the Windows host is ARM64 and build is 19041 or later.
+- [ ] Run the installer from the repository root and confirm it refuses to overwrite an existing destination.
 - [ ] Launch the portable Terminal and confirm its adjacent `settings` directory is created.
 - [ ] Confirm the intended WSL distribution starts.
-- [ ] Confirm `node --version` is `v22.11.0` and npm is at least 10.
-- [ ] Run `npm test` and `npm run lint` from the Hyperfy repository.
+- [ ] Confirm `node --version` is `v22.11.0` and npm satisfies the repository engine requirement.
+- [ ] Run `npm run build`, `npm test`, and `npm run lint` from the Hyperfy repository.
 - [ ] Confirm no secrets or production credentials are stored in profiles or settings.
 
-This guide documents the integration. Actual workstation installation and runtime verification must be completed on a compatible Windows host.
+This guide and installer prepare the workstation integration. Actual installation, WSL connectivity, and project build/test verification must be completed on the Windows workstation.
