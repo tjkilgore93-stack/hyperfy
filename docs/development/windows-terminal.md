@@ -1,38 +1,63 @@
 # Windows Terminal development environment
 
-Windows Terminal is an optional Windows workstation interface for Hyperfy development. It is not part of the Hyperfy runtime, CI system, or production deployment architecture.
+Windows Terminal is an optional Windows workstation interface for Hyperfy development. It is not part of the Hyperfy runtime, hosted CI, or production deployment architecture.
 
-## 1. Choose the correct Windows Terminal package
+## 1. Audit the host before provisioning
 
-The ZIP supplied for this integration, `Microsoft.WindowsTerminal_1.25.3131.0_arm64.zip`, is specifically for **Windows on ARM64**. It is not the correct package for Intel/AMD x64 Windows.
+The Windows Terminal ZIP supplied for this integration, `Microsoft.WindowsTerminal_1.25.3131.0_arm64.zip`, is for **Windows on ARM64 only**. Do not use it on an Intel/AMD x64 workstation.
 
-Before downloading, inspect the host:
+From the repository root, open PowerShell and run the audit:
 
 ```powershell
-Get-CimInstance Win32_OperatingSystem |
-  Select-Object Caption, Version, BuildNumber, OSArchitecture
-
-Get-CimInstance Win32_Processor |
-  Select-Object -First 1 Name, Architecture
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\scripts\windows\Invoke-HyperfyEnvironmentLoop.ps1
 ```
 
-Select the matching architecture asset from the official release page. Do not install the ARM64 ZIP until Windows ARM64 is confirmed.
+The script is the workstation audit entry point. It reports the Windows OS/build and architecture, looks for Windows Terminal, checks whether the WSL command is available, and checks the default WSL distribution's Node.js/npm versions against the repository baseline. It writes a timestamped JSON report to:
 
-Official release: https://github.com/microsoft/terminal/releases/tag/v1.25.3131.0
+```text
+%LOCALAPPDATA%\Hyperfya\environment-status.json
+```
 
-## 2. Optional portable installation
+Run the recurring five-minute audit loop:
 
-For the matching ZIP asset:
+```powershell
+.\scripts\windows\Invoke-HyperfyEnvironmentLoop.ps1 -Watch
+```
 
-1. Download it from the official Microsoft Terminal release.
+Choose a different interval (minimum 15 seconds; maximum 3600 seconds):
+
+```powershell
+.\scripts\windows\Invoke-HyperfyEnvironmentLoop.ps1 -Watch -IntervalSeconds 900
+```
+
+Stop the loop with Ctrl+C. The audit is non-provisioning: it does not install software, change WSL distributions, modify terminal profiles, access or change credentials, or deploy anything. It creates the report directory if needed and writes/overwrites the JSON report at the selected report path; that report write is its only intended filesystem change. Failed checks are printed as `[ACTION]` and included in the JSON report.
+
+The script identifies supported host architectures as x64 and ARM64. Use the reported architecture to select the matching Terminal package. If the architecture is unsupported or unknown, stop and identify the correct package rather than guessing.
+
+## 2. Windows Terminal package
+
+After the audit confirms the host architecture, obtain the matching package from the official Microsoft release:
+
+https://github.com/microsoft/terminal/releases/tag/v1.25.3131.0
+
+For the ARM64 host, the supplied package is:
+
+`Microsoft.WindowsTerminal_1.25.3131.0_arm64.zip`
+
+For an x64 host, download the x64 asset instead. Do not install or extract a package until the actual workstation architecture is known.
+
+For an optional portable installation:
+
+1. Download the matching ZIP from the official release.
 2. Extract it into a user-writable tools directory.
-3. To enable Portable Mode, create an empty file named `.portable` beside `WindowsTerminal.exe`.
-4. Launch Windows Terminal and verify that its portable settings directory is created beside the executable.
-5. Keep the extracted application and its portable settings together.
+3. Create an empty file named `.portable` beside `WindowsTerminal.exe`.
+4. Launch Windows Terminal and verify its portable settings directory is created beside the executable.
+5. Keep the extracted application and portable settings together.
 
 Portable ZIP distributions do not automatically update. Review future releases and test an updated copy before replacing a working installation.
 
-## 3. Recommended Hyperfy shell architecture
+## 3. Recommended shell architecture
 
 Use Windows Terminal as the host interface and WSL2 with an Ubuntu distribution as the Linux development shell. Keep project dependencies and Linux build tools inside WSL; avoid mixing Windows and Linux Node.js installations within the same project workflow.
 
@@ -44,7 +69,9 @@ Suggested tabs:
 
 Install WSL2 and Ubuntu using Microsoft's current instructions: https://learn.microsoft.com/windows/wsl/install
 
-## 4. Hyperfy repository toolchain
+The audit checks WSL command availability and versions from the default distribution; it does not install WSL, change the default distribution, or provision Ubuntu.
+
+## 4. Canonical Hyperfy repository and toolchain
 
 Use the canonical upstream repository:
 
@@ -63,7 +90,7 @@ npm --version
 npm install
 ```
 
-Use scripts actually declared by the repository's `package.json`:
+Use scripts declared by the upstream `package.json`:
 
 ```bash
 npm run dev
@@ -75,11 +102,12 @@ npm run client:dev
 npm run client:build
 ```
 
-The current upstream `package.json` does **not** declare an `npm test` script. Do not use `npm test` as an integration acceptance check unless a test script is added in a separate, reviewed change. The `check` script runs lint followed by Prettier in write mode; do not run it casually on a working tree because it modifies files.
+The inspected upstream `package.json` does **not** declare an `npm test` script. Do not use `npm test` as an acceptance check unless a test script is added in a separate reviewed change. The `check` script runs lint followed by Prettier in write mode; it modifies files and should not be run casually on a working tree.
 
-## 5. Security and environment boundaries
+## 5. Safety boundaries
 
-- Windows Terminal is an interface; it does not replace Linux runtime services, CI, or deployment.
+- Treat this audit as observation plus report generation, not remediation.
+- Provisioning, software installation, WSL changes, terminal profile changes, and dependency installation require a separate deliberate step.
 - Keep development, demo, staging, and production environments separate.
 - Never commit `.env` files, credentials, private keys, access tokens, or local terminal settings containing secrets.
 - Do not put secrets in terminal profile arguments or saved command history.
@@ -89,80 +117,16 @@ The current upstream `package.json` does **not** declare an `npm test` script. D
 
 ## 6. Workstation acceptance checklist
 
-- [ ] Confirm Windows version and processor architecture.
-- [ ] Download only the matching Windows Terminal architecture package.
+- [ ] Run the audit on the actual Windows workstation and inspect its console output and JSON report.
+- [ ] Confirm the reported OS architecture is x64 or ARM64.
+- [ ] Select and download only the matching Windows Terminal package.
 - [ ] Launch Terminal and verify Portable Mode if using the ZIP distribution.
-- [ ] Install and launch the intended WSL2 Ubuntu distribution.
-- [ ] Confirm Node.js is `v22.11.0` and npm is `10.0.0` or newer.
-- [ ] Install dependencies from the canonical Hyperfy repository.
+- [ ] Confirm the intended WSL2 Ubuntu distribution starts.
+- [ ] Confirm Node.js is `v22.11.0` and npm is `10.0.0` or newer inside the intended WSL distribution.
+- [ ] Install dependencies from the canonical `hyperfy-xyz/hyperfy` repository.
 - [ ] Run `npm run build` and `npm run lint` from the Hyperfy repository.
 - [ ] Confirm no credentials or production secrets are stored in profiles, settings, or shell history.
 
-This guide documents the proposed workstation integration. Installation and runtime verification must be completed on the actual Windows host.
+## 7. Verification status
 
-
-## Repeatable workstation audit loop
-
-The repository includes `scripts/windows/Invoke-HyperfyEnvironmentLoop.ps1`. It performs a read-only workstation audit, checks Windows Terminal and WSL availability, checks the WSL Node.js/npm versions against the repository baseline, and writes a timestamped JSON status report under `%LOCALAPPDATA%\Hyperfya`.
-
-Run a single audit from PowerShell:
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\scripts\windows\Invoke-HyperfyEnvironmentLoop.ps1
-```
-
-Run the recurring five-minute audit loop:
-
-```powershell
-.\scripts\windows\Invoke-HyperfyEnvironmentLoop.ps1 -Watch
-```
-
-Choose a different interval (minimum 15 seconds):
-
-```powershell
-.\scripts\windows\Invoke-HyperfyEnvironmentLoop.ps1 -Watch -IntervalSeconds 900
-```
-
-The audit is intentionally non-destructive: it does not install software, change WSL distributions, modify terminal profiles, touch credentials, or deploy anything. A failed check produces an action-needed result in the console and JSON report. Provisioning/remediation should be a separate explicitly approved step after the audit identifies the host architecture and missing prerequisite.
-
-This is a local workstation loop, not a GitHub Actions job: hosted CI cannot inspect or repair a developer's personal Windows machine. CI remains responsible for repeatable repository tests/builds.
-
-
-## Repeatable workstation audit loop
-
-The repository includes `scripts/windows/Invoke-HyperfyEnvironmentLoop.ps1`. It performs a local, non-destructive workstation audit, checks Windows Terminal availability (including the Hyperfya portable installation directory), checks WSL availability, validates the WSL Node.js/npm versions against the repository baseline, and writes a timestamped JSON report under `%LOCALAPPDATA%\Hyperfya`.
-
-Run one audit from PowerShell:
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\scripts\windows\Invoke-HyperfyEnvironmentLoop.ps1
-```
-
-Run the recurring five-minute audit loop:
-
-```powershell
-.\scripts\windows\Invoke-HyperfyEnvironmentLoop.ps1 -Watch
-```
-
-Choose a different interval (minimum 15 seconds):
-
-```powershell
-.\scripts\windows\Invoke-HyperfyEnvironmentLoop.ps1 -Watch -IntervalSeconds 900
-```
-
-The audit does not install software, change WSL distributions, modify terminal profiles, touch credentials, or deploy anything. It reports missing prerequisites for deliberate follow-up. It is a local workstation loop, not a GitHub Actions job: hosted CI cannot inspect or repair a developer's personal Windows machine.
-
-## Workstation acceptance checklist
-
-- [ ] Confirm Windows reports ARM64 and build 19041 or later.
-- [ ] Run the portable installer and confirm it refuses to overwrite an existing destination.
-- [ ] Launch Terminal and confirm its adjacent portable `settings` directory is created.
-- [ ] Confirm the intended WSL2 distribution starts.
-- [ ] Confirm `node --version` is `v22.11.0` and npm satisfies the repository engine requirement.
-- [ ] Run `npm run build`, `npm test`, and `npm run lint` from the Hyperfy repository.
-- [ ] Run the workstation audit and review its JSON report.
-- [ ] Confirm no credentials or production secrets are stored in profiles, settings, or shell history.
-
-This guide and its scripts prepare the workstation integration. Actual installation, PowerShell execution, WSL connectivity, and project build/test verification must be completed on the Windows workstation.
+The audit script and this guide are prepared on the integration review branch. They have not been executed on a Windows workstation in this environment. PowerShell runtime behavior, Windows Terminal launch, WSL connectivity, and the Hyperfy build remain pending host-side verification. This local audit loop is not a GitHub Actions job: hosted CI cannot inspect or repair a developer's personal Windows machine.
