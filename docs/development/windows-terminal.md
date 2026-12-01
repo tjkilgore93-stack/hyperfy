@@ -35,19 +35,21 @@ Stop the loop with Ctrl+C. The audit is non-provisioning: it does not install so
 
 The script identifies supported host architectures as x64 and ARM64. Use the reported architecture to select the matching Terminal package. If the architecture is unsupported or unknown, stop and identify the correct package rather than guessing.
 
-## 2. Windows Terminal package
+## 2. Windows Terminal package and separate installer
 
-After the audit confirms the host architecture, obtain the matching package from the official Microsoft release:
+Obtain the matching package from the official Microsoft release:
 
 https://github.com/microsoft/terminal/releases/tag/v1.25.3131.0
 
-For the ARM64 host, the supplied package is:
+For an ARM64 host, the supplied package is:
 
 `Microsoft.WindowsTerminal_1.25.3131.0_arm64.zip`
 
 For an x64 host, download the x64 asset instead. Do not install or extract a package until the actual workstation architecture is known.
 
-For an optional portable installation:
+A separate helper, `scripts/windows/install-terminal-portable.ps1`, is an **ARM64-only provisioning script** for the pinned ZIP. It downloads the release archive, extracts it to the user-local Hyperfya tools directory, creates the portable marker, and removes its temporary archive. It is not called by the audit loop. Do not run it on x64, and do not run any provisioning helper until the host audit has been reviewed and installation has been explicitly approved.
+
+For a manual portable installation:
 
 1. Download the matching ZIP from the official release.
 2. Extract it into a user-writable tools directory.
