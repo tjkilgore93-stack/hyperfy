@@ -3,54 +3,41 @@
 param(
   [switch]$Watch,
   [ValidateRange(15, 3600)][int]$IntervalSeconds = 300,
-  [string]$RepositoryPath = (Get-Location).Path,
   [string]$ReportPath = (Join-Path $env:LOCALAPPDATA "Hyperfya\environment-status.json")
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-function Get-CommandVersion([string]$Name, [string[]]$Arguments = @("--version")) {
-  $command = Get-Command $Name -ErrorAction SilentlyContinue
-  if (-not $command) { return $null }
-  try {
-    $value = (& $command.Source @Arguments 2>$null | Select-Object -First 1)
-    if ($LASTEXITCODE -ne 0) { return $null }
-    return [string]$value
-  } catch { return $null }
-}
-
 function Invoke-HyperfyEnvironmentAudit {
   $os = Get-CimInstance Win32_OperatingSystem
   $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
   $architecture = [string]$os.OSArchitecture
   $terminal = Get-Command WindowsTerminal.exe -ErrorAction SilentlyContinue
-  if (-not $terminal) {
-    $terminal = Get-Command wt.exe -ErrorAction SilentlyContinue
-  }
+  if (-not $terminal) { $terminal = Get-Command wt.exe -ErrorAction SilentlyContinue }
 
   $wsl = Get-Command wsl.exe -ErrorAction SilentlyContinue
-  $wslStatus = if ($wsl) {
-    (& $wsl.Source --status 2>&1 | Out-String).Trim()
-  } else { "WSL command not found" }
-
-  $nodeVersion = $null
-  $npmVersion = $null
-  $repoPackage = Join-Path $RepositoryPath "package.json"
-  $nvmrcPath = Join-Path $RepositoryPath ".nvmrc"
-  $expectedNode = if (Test-Path $nvmrcPath) { (Get-Content $nvmrcPath -Raw).Trim() } else { "22.11.0" }
-
-  if (Test-Path $repoPackage) {
-    $nodeVersion = Get-CommandVersion "node"
-    $npmVersion = Get-CommandVersion "npm"
+  $wslStatus = "WSL command not found"
+  $linuxNode = $null
+  $linuxNpm = $null
+  if ($wsl) {
+    $wslStatus = (& $wsl.Source --status 2>&1 | Out-String).Trim()
+    $versions = (& $wsl.Source --exec sh -lc "node --version 2>/dev/null; npm --version 2>/dev/null" 2>$null | Out-String).Trim() -split "\r?\n"
+    if ($versions.Count -ge 1) { $linuxNode = $versions[0].Trim() }
+    if ($versions.Count -ge 2) { $linuxNpm = $versions[1].Trim() }
   }
+
+  $nodeOk = $linuxNode -eq "v22.11.0"
+  $npmOk = $false
+  try {
+    if ($linuxNpm -match "^\d+\.\d+") { $npmOk = ([version]$linuxNpm -ge [version]"10.0.0") }
+  } catch { $npmOk = $false }
 
   $checks = @(
     [pscustomobject]@{ name = "Windows Terminal"; ok = [bool]$terminal; detail = if ($terminal) { $terminal.Source } else { "Not found on PATH" } },
     [pscustomobject]@{ name = "WSL"; ok = [bool]$wsl; detail = $wslStatus },
-    [pscustomobject]@{ name = "Hyperfy repository"; ok = (Test-Path $repoPackage); detail = $RepositoryPath },
-    [pscustomobject]@{ name = "Node.js"; ok = ($nodeVersion -match "^v?$([regex]::Escape($expectedNode))$"); detail = "found=$nodeVersion expected=$expectedNode" },
-    [pscustomobject]@{ name = "npm"; ok = ([version]($npmVersion -replace "[^0-9.].*$","") -ge [version]"10.0.0"); detail = "found=$npmVersion expected>=10.0.0" }
+    [pscustomobject]@{ name = "WSL Node.js"; ok = $nodeOk; detail = "found=$linuxNode expected=v22.11.0" },
+    [pscustomobject]@{ name = "WSL npm"; ok = $npmOk; detail = "found=$linuxNpm expected>=10.0.0" }
   )
 
   $result = [pscustomobject]@{
@@ -81,11 +68,10 @@ function Invoke-HyperfyEnvironmentAudit {
   }
   Write-Host "Summary: $($result.passed) passed, $($result.failed) need attention."
   Write-Host "Report: $ReportPath"
-  return $result
 }
 
 do {
-  $audit = Invoke-HyperfyEnvironmentAudit
+  Invoke-HyperfyEnvironmentAudit
   if ($Watch) {
     Write-Host "Next audit in $IntervalSeconds seconds. Press Ctrl+C to stop." -ForegroundColor DarkGray
     Start-Sleep -Seconds $IntervalSeconds
