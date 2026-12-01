@@ -10,8 +10,9 @@ $releaseUri = "https://github.com/microsoft/terminal/releases/download/v$release
 
 $os = Get-CimInstance -ClassName Win32_OperatingSystem
 $buildNumber = [int]$os.BuildNumber
-if ($os.OSArchitecture -notmatch 'ARM') {
-    throw "This package is ARM64-only. Detected OS architecture: $($os.OSArchitecture)."
+$processArchitecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+if ($processArchitecture -ne 'Arm64') {
+    throw "This package is ARM64-only. Detected Windows process architecture: $processArchitecture."
 }
 if ($buildNumber -lt 19041) {
     throw "Windows build $buildNumber is below the documented minimum build 19041."
