@@ -127,3 +127,42 @@ Choose a different interval (minimum 15 seconds):
 The audit is intentionally non-destructive: it does not install software, change WSL distributions, modify terminal profiles, touch credentials, or deploy anything. A failed check produces an action-needed result in the console and JSON report. Provisioning/remediation should be a separate explicitly approved step after the audit identifies the host architecture and missing prerequisite.
 
 This is a local workstation loop, not a GitHub Actions job: hosted CI cannot inspect or repair a developer's personal Windows machine. CI remains responsible for repeatable repository tests/builds.
+
+
+## Repeatable workstation audit loop
+
+The repository includes `scripts/windows/Invoke-HyperfyEnvironmentLoop.ps1`. It performs a local, non-destructive workstation audit, checks Windows Terminal availability (including the Hyperfya portable installation directory), checks WSL availability, validates the WSL Node.js/npm versions against the repository baseline, and writes a timestamped JSON report under `%LOCALAPPDATA%\Hyperfya`.
+
+Run one audit from PowerShell:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\scripts\windows\Invoke-HyperfyEnvironmentLoop.ps1
+```
+
+Run the recurring five-minute audit loop:
+
+```powershell
+.\scripts\windows\Invoke-HyperfyEnvironmentLoop.ps1 -Watch
+```
+
+Choose a different interval (minimum 15 seconds):
+
+```powershell
+.\scripts\windows\Invoke-HyperfyEnvironmentLoop.ps1 -Watch -IntervalSeconds 900
+```
+
+The audit does not install software, change WSL distributions, modify terminal profiles, touch credentials, or deploy anything. It reports missing prerequisites for deliberate follow-up. It is a local workstation loop, not a GitHub Actions job: hosted CI cannot inspect or repair a developer's personal Windows machine.
+
+## Workstation acceptance checklist
+
+- [ ] Confirm Windows reports ARM64 and build 19041 or later.
+- [ ] Run the portable installer and confirm it refuses to overwrite an existing destination.
+- [ ] Launch Terminal and confirm its adjacent portable `settings` directory is created.
+- [ ] Confirm the intended WSL2 distribution starts.
+- [ ] Confirm `node --version` is `v22.11.0` and npm satisfies the repository engine requirement.
+- [ ] Run `npm run build`, `npm test`, and `npm run lint` from the Hyperfy repository.
+- [ ] Run the workstation audit and review its JSON report.
+- [ ] Confirm no credentials or production secrets are stored in profiles, settings, or shell history.
+
+This guide and its scripts prepare the workstation integration. Actual installation, PowerShell execution, WSL connectivity, and project build/test verification must be completed on the Windows workstation.
