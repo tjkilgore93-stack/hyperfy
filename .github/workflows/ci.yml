@@ -1,0 +1,48 @@
+name: Node.js Quality Gates
+
+on:
+  push:
+    branches:
+      - main
+      - ci/hyperfya-quality-gates
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Tests, lint, and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run application tests
+        run: npm test
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Check CI workflow formatting
+        run: npx prettier --check .github/workflows/ci.yml
+
+      - name: Build production application
+        run: npm run build
