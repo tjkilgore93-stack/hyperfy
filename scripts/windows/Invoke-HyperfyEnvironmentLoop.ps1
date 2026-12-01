@@ -14,6 +14,13 @@ function Invoke-HyperfyEnvironmentAudit {
   $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
   $architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
 
+  $architectureSupported = $architecture -in @("X64", "Arm64")
+  $architectureHint = switch ($architecture) {
+    "Arm64" { "Use the Windows ARM64 package." }
+    "X64"   { "Use the Windows x64 package; do not install the ARM64 ZIP." }
+    default { "Unsupported or unknown architecture ($architecture); stop and identify the correct package." }
+  }
+
   $terminalPath = $null
   $terminalCommand = Get-Command WindowsTerminal.exe -ErrorAction SilentlyContinue
   if (-not $terminalCommand) { $terminalCommand = Get-Command wt.exe -ErrorAction SilentlyContinue }
@@ -48,6 +55,7 @@ function Invoke-HyperfyEnvironmentAudit {
   } catch { $npmOk = $false }
 
   $checks = @(
+    [pscustomobject]@{ name = "Windows architecture"; ok = $architectureSupported; detail = "$architecture; $architectureHint" },
     [pscustomobject]@{ name = "Windows Terminal"; ok = [bool]$terminalPath; detail = if ($terminalPath) { $terminalPath } else { "Not found in PATH or Hyperfya portable tools directory" } },
     [pscustomobject]@{ name = "WSL"; ok = [bool]$wsl; detail = $wslStatus },
     [pscustomobject]@{ name = "WSL Node.js"; ok = $nodeOk; detail = "found=$linuxNode expected=v22.11.0" },
@@ -64,14 +72,17 @@ function Invoke-HyperfyEnvironmentAudit {
     osArchitecture = $architecture
     processor = $cpu.Name
     processorArchitecture = $cpu.Architecture
-    terminalArchitectureHint = if ($architecture -eq "Arm64") { "ARM64 package" } else { "Use matching x64 package; do not install ARM64 ZIP" }
+    terminalArchitectureHint = $architectureHint
     checks = $checks
     passed = @($checks | Where-Object ok).Count
     failed = @($checks | Where-Object { -not $_.ok }).Count
   }
 
+  # Writing the requested JSON report is the audit's only filesystem change.
   $directory = Split-Path -Parent $ReportPath
-  if (-not (Test-Path -LiteralPath $directory)) { New-Item -ItemType Directory -Path $directory -Force | Out-Null }
+  if ($directory -and -not (Test-Path -LiteralPath $directory)) {
+    New-Item -ItemType Directory -Path $directory -Force | Out-Null
+  }
   $result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $ReportPath -Encoding UTF8
 
   Write-Host ""
