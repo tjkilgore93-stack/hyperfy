@@ -181,7 +181,7 @@ fastify.get('/env.js', async (req, reply) => {
 
 // only builders can upload files (stops anonymous visitors filling the disk)
 async function canUpload(req) {
-  const token = req.headers.authorization?.replace(/^Bearer\\s+/i, '')
+  const token = req.headers.authorization?.replace(/^Bearer\s+/i, '')
   let userRank = Ranks.VISITOR
   if (token) {
     try {
