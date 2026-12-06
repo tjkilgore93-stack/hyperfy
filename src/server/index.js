@@ -46,6 +46,10 @@ if (!process.env.SAVE_INTERVAL) {
 if (!process.env.PUBLIC_MAX_UPLOAD_SIZE) {
   throw new Error('[envs] PUBLIC_MAX_UPLOAD_SIZE not set')
 }
+const maxUploadSizeMb = Number(process.env.PUBLIC_MAX_UPLOAD_SIZE)
+if (!Number.isFinite(maxUploadSizeMb) || maxUploadSizeMb <= 0) {
+  throw new Error('[envs] PUBLIC_MAX_UPLOAD_SIZE must be a positive number of megabytes')
+}
 if (!process.env.PUBLIC_WS_URL) {
   throw new Error('[envs] PUBLIC_WS_URL not set')
 }
@@ -152,7 +156,7 @@ if (world.assetsDir) {
 }
 fastify.register(multipart, {
   limits: {
-    fileSize: 200 * 1024 * 1024, // 200MB
+    fileSize: maxUploadSizeMb * 1024 * 1024,
   },
 })
 fastify.register(ws)
@@ -264,7 +268,10 @@ fastify.get('/status', async (request, reply) => {
 
 fastify.setErrorHandler((err, req, reply) => {
   console.error(err)
-  reply.status(500).send()
+  if (err.code === 'FST_REQ_FILE_TOO_LARGE') {
+    return reply.code(413).send({ error: 'Uploaded file exceeds PUBLIC_MAX_UPLOAD_SIZE' })
+  }
+  return reply.status(500).send()
 })
 
 try {

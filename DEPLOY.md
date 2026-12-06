@@ -2,13 +2,13 @@
 
 The game is one Node.js server (HTTP + WebSockets) plus a `world/` folder holding the SQLite
 database and uploaded assets. Any host that runs a Docker container with **WebSockets** and a
-**persistent disk** works (Railway, Render, Fly.io, a VPS). Serverless hosts (Vercel, Netlify)
-cannot run it.
+**persistent disk** works. Serverless hosts (Vercel, Netlify) cannot run it.
 
 ## 1. Container
 
 Use the included `Dockerfile` (Node 22, `NODE_ENV=production`). It listens on `PORT` (3000).
 Mount a persistent volume at `/app/world` so players, builds and uploads survive restarts.
+The container health check uses `/health`, not the player-presence endpoint `/status`.
 
 ## 2. Environment variables
 
@@ -16,18 +16,22 @@ Mount a persistent volume at `/app/world` so players, builds and uploads survive
 | --- | --- |
 | `WORLD` | `world` |
 | `PORT` | `3000` |
-| `JWT_SECRET` | random 32+ chars (`openssl rand -hex 32`) — required in production |
-| `ADMIN_CODE` | private code; type `/admin <code>` in chat to become admin — required in production |
+| `JWT_SECRET` | unique random 32+ characters — required in production |
+| `ADMIN_CODE` | private strong code; type `/admin <code>` in chat to become admin — required in production |
 | `SAVE_INTERVAL` | `60` |
-| `PUBLIC_MAX_UPLOAD_SIZE` | `12` |
+| `PUBLIC_MAX_UPLOAD_SIZE` | `12` megabytes; enforced server-side |
 | `PUBLIC_WS_URL` | `wss://<your-domain>/ws` |
 | `PUBLIC_API_URL` | `https://<your-domain>/api` |
 | `ASSETS` | `local` |
 | `ASSETS_BASE_URL` | `https://<your-domain>/assets` |
 | `DB_URI` | `local` (or a Postgres URI) |
-| `CLEAN` | `true` |
+| `CLEAN` | `false` for normal operation; use `dryrun` only to inspect cleanup candidates |
 | `PUBLIC_PLAYER_COLLISION` | `false` |
-| `BILLING_ENABLED` | `false` until Stripe is ready |
+| `BILLING_ENABLED` | `false` until Stripe is configured and tested |
+
+**Data safety:** Keep `CLEAN=false` for the first deployment and normal operation. The cleaner can delete
+unreferenced blueprints and assets. Back up the complete `/app/world` volume before any cleanup.
+Do not put real secrets in this file or commit them to Git.
 
 Optional: `LIVEKIT_*` for voice chat, `AI_*` for the in-world AI builder.
 
